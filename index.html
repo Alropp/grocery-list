@@ -35,7 +35,7 @@ form button{background:var(--btn);color:var(--btnink);border:0;border-radius:8px
 </style>
 <main class="w">
 <form id="f"><input id="add" aria-label="New item" placeholder="Add an item" autocomplete="off" maxlength="120"><select id="sec" aria-label="Store section"><option value="">Pick the aisle for me</option></select><button>Add</button></form>
-<button id="week">Start new week</button><p id="tip">Tap ☆ on anything you buy every week. Start new week clears what you've checked off and puts your starred items back on the list. Tap an item's name to move it, or its price to change it.</p>
+<button id="week">Start new week</button><p id="tip">Tap ☆ on anything you buy every week. Start new week clears what you've checked off and puts your starred items back on the list. Tap an item's name to move it, or its price to change the price or how many.</p>
 <div class="tools"><button id="hide" aria-pressed="false">Hide checked</button><button id="reset">Uncheck all</button><button id="copy">Copy a backup</button><button id="load">Load a list</button><button id="undo" hidden></button></div>
 <p id="msg" role="status">Loading your list…</p>
 <style>
@@ -47,7 +47,8 @@ ul{list-style:none;margin:0;padding:0}li{display:flex;flex-wrap:wrap;align-items
 .n{flex:1;height:48px;border:0;background:none;padding:0 4px}
 .m{flex:1 0 100%;display:flex;gap:8px;padding:0 0 10px 40px}.m select{flex:1;height:44px;border:1px solid var(--dim);border-radius:8px;background:var(--bg);padding:0 8px;font-size:16px}.m button{width:48px;border:1px solid var(--dim);border-radius:8px;background:none;font-size:20px}
 .i{flex:1}.i .n{display:block;width:100%;height:36px}.p{min-height:30px;border:0;background:none;padding:0 4px 8px;font-size:15px;line-height:1.4;color:var(--dim);text-decoration:underline;text-underline-offset:3px}.p.has{color:var(--ink);font-weight:600;text-decoration:none;font-variant-numeric:tabular-nums}
-.m{flex-wrap:wrap}.m .tx{flex:1 0 100%}.m label{flex:1 0 100%;display:flex;align-items:center;gap:8px}.m label input{flex:1;height:44px;border:1px solid var(--dim);border-radius:8px;background:var(--bg);padding:0 12px}
+.m{flex-wrap:wrap}.q{flex:none;display:flex;align-items:center;gap:4px}.q output{width:32px;text-align:center;font-weight:800;font-size:20px}.q button:disabled{opacity:.35}
+.m .tx{flex:1 0 100%}.m label{flex:1 1 120px;display:flex;align-items:center;gap:8px}.m label input{flex:1;height:44px;border:1px solid var(--dim);border-radius:8px;background:var(--bg);padding:0 12px}
 .done .n{text-decoration:line-through;color:var(--dim)}
 .s{width:44px;flex:none;border:0;background:none;padding:0;color:var(--dim);font-size:24px;line-height:1}.s[aria-pressed=true]{color:light-dark(#b87400,#ffcf4d)}
 .x{width:40px;padding:0;flex:none;border:0;background:none;color:var(--dim);font-size:22px;line-height:1}
@@ -109,13 +110,14 @@ const ref=id=>db.doc("items/"+id),fref=id=>db.doc("favs/"+id);
 // Prices are kept by item name, in cents, so an item keeps its price when it comes back another week.
 const key=n=>encodeURIComponent(String(n).trim().toLowerCase().replace(/[\s\/.]+/g,"-")).replace(/[^a-z0-9-]/gi,"_").slice(0,200)||"x";
 const pref=k=>db.doc("prices/"+k),price=d=>{const c=prices.get(key(d.name))?.cents;return Number.isFinite(c)?c:null};
+const qty=d=>Number.isInteger(d.qty)&&d.qty>0?d.qty:1;
 const money=c=>(c/100).toLocaleString("en-US",{style:"currency",currency:"USD"});
 // Tax is a percent: 6.25 is Massachusetts sales tax, 7 adds the local meals tax on hot or prepared food.
 const tax=d=>{const t=prices.get(key(d.name))?.tax;if(t===true)return 6.25;if(t===false)return 0;if(Number.isFinite(t))return t;
   if(/rotisserie|hot bar/i.test(d.name))return 7;
   return["Paper goods","Health & beauty"].includes(sec(d))&&!/tampon|\bpads\b|liners/i.test(d.name)?6.25:0};
 const setPrice=(d,cents,t=tax(d))=>{const k=key(d.name),name=d.name;return save("p"+k,()=>pref(k).set({name,cents,tax:t}))};
-const showPrice=r=>{const c=price(r.d);const t=tax(r.d);r.price.textContent=c===null?"Add price":money(c)+(t?" + tax":"");r.taxed.value=String(t);r.price.classList.toggle("has",c!==null);r.price.setAttribute("aria-label",(c===null?"Add price for ":money(c)+", change price for ")+r.d.name);if(document.activeElement!==r.cost)r.cost.value=c===null?"":(c/100).toFixed(2)};
+const showPrice=r=>{const c=price(r.d);const t=tax(r.d),q=qty(r.d);r.price.textContent=c===null?(q>1?q+" × Add price":"Add price"):(q>1?q+" × ":"")+money(c)+(t?" + tax":"");r.count.textContent=q;r.less.disabled=q<2;r.more.disabled=q>98;r.taxed.value=String(t);r.price.classList.toggle("has",c!==null);r.price.setAttribute("aria-label",(c===null?"Add price for ":money(c)+", change price for ")+r.d.name);if(document.activeElement!==r.cost)r.cost.value=c===null?"":(c/100).toFixed(2)};
 const offer=(label,run)=>{last=run;$("undo").textContent=label;$("undo").hidden=false};
 const star=r=>{const on=favs.has(r.id);r.star.textContent=on?"★":"☆";r.star.setAttribute("aria-pressed",on);r.star.setAttribute("aria-label","Weekly favorite: "+r.d.name)};
 const chain=new Map();
@@ -131,15 +133,18 @@ function make(id){
   r.box=document.createElement("input");r.box.type="checkbox";l.append(r.box);
   r.name=document.createElement("input");r.name.className="n";r.name.maxLength=120;r.name.setAttribute("aria-label","Item name");
   r.del=document.createElement("button");r.del.className="x";r.del.textContent="×";r.star=document.createElement("button");r.star.className="s";const info=document.createElement("div");info.className="i";r.price=document.createElement("button");r.price.className="p";info.append(r.name,r.price);li.append(l,info,r.star,r.del);
-  r.star.onclick=()=>{if(!fready){say("Your favorites haven't loaded yet. Try again in a moment.");return}const on=favs.has(id),{name,sec,ord}=r.d;save("f"+id,()=>on?fref(id).delete():fref(id).set({name,sec,ord:ord||0}))};
+  r.star.onclick=()=>{if(!fready){say("Your favorites haven't loaded yet. Try again in a moment.");return}const on=favs.has(id),{name,sec,ord}=r.d;save("f"+id,()=>on?fref(id).delete():fref(id).set({name,sec,ord:ord||0,qty:qty(r.d)}))};
   r.box.onchange=()=>{const v=r.box.checked;li.classList.toggle("done",v);tally();save(id,()=>ref(id).update({done:v}))};
   const m=document.createElement("div"),up=document.createElement("button"),dn=document.createElement("button"),pick=r.pick=document.createElement("select");
-  m.className="m";m.hidden=true;options(pick);pick.setAttribute("aria-label","Move to section");up.textContent="↑";dn.textContent="↓";up.setAttribute("aria-label","Move up");dn.setAttribute("aria-label","Move down");const lab=document.createElement("label"),cost=r.cost=document.createElement("input");cost.inputMode="decimal";cost.placeholder="0.00";cost.maxLength=9;lab.append("Price $",cost);
+  m.className="m";m.hidden=true;options(pick);pick.setAttribute("aria-label","Move to section");up.textContent="↑";dn.textContent="↓";up.setAttribute("aria-label","Move up");dn.setAttribute("aria-label","Move down");const lab=document.createElement("label"),cost=r.cost=document.createElement("input");cost.inputMode="decimal";cost.placeholder="0.00";cost.maxLength=9;lab.append("$",cost);cost.setAttribute("aria-label","Price each");
+  const many=document.createElement("div"),less=r.less=document.createElement("button"),more=r.more=document.createElement("button"),count=r.count=document.createElement("output");
+  many.className="q";less.textContent="−";more.textContent="+";less.setAttribute("aria-label","One fewer");more.setAttribute("aria-label","One more");many.append(less,count,more);
+  const step=k=>{const n=Math.min(99,Math.max(1,qty(r.d)+k));if(n!==qty(r.d))put(r,{qty:n})};less.onclick=()=>step(-1);more.onclick=()=>step(1);
   const taxed=r.taxed=document.createElement("select");taxed.className="tx";taxed.setAttribute("aria-label","Tax");for(const [v,t] of [["0","No tax"],["6.25","6.25% sales tax"],["7","7% prepared food tax"]]){const o=document.createElement("option");o.value=v;o.textContent=t;taxed.append(o)}
   taxed.onchange=()=>{if(!pready){showPrice(r);return}setPrice(r.d,price(r.d),+taxed.value)};
-  m.append(lab,taxed,pick,up,dn);
+  m.append(lab,many,taxed,pick,up,dn);
   const open=()=>{for(const e of document.querySelectorAll(".m"))e.hidden=e!==m};
-  r.price.onclick=()=>{open();cost.focus();cost.select()};
+  r.price.onclick=()=>{if(!m.hidden){m.hidden=true;return}open();if(price(r.d)===null)cost.focus()};
   cost.onkeydown=e=>{if(e.key==="Enter")cost.blur()};
   cost.onblur=()=>{const t=cost.value.replace(/[$\s]/g,"").replace(/,(?=\d{1,2}$)/,".").replace(/,/g,""),old=price(r.d);
     if(!pready){if(t)say("Your prices haven't loaded yet. Try again in a moment.");showPrice(r);return}
@@ -156,7 +161,7 @@ function make(id){
   li._r=r;return r}
 function tally(){const a=[...rows.values()],n=a.filter(r=>r.box.checked).length;
   $("count").textContent=a.length?n+" of "+a.length+" done":"";$("fill").style.width=(a.length?n/a.length*100:0)+"%";
-  let sum=0,miss=0;const by={};for(const r of a)if(r.box.checked){const c=price(r.d);if(c===null){miss++;continue}sum+=c;const t=tax(r.d);if(t)by[t]=(by[t]||0)+c}
+  let sum=0,miss=0;const by={};for(const r of a)if(r.box.checked){const c=price(r.d);if(c===null){miss++;continue}const line=c*qty(r.d);sum+=line;const t=tax(r.d);if(t)by[t]=(by[t]||0)+line}
   const due=Object.entries(by).reduce((x,[t,c])=>x+Math.round(c*t/100),0);
   $("sum").textContent=money(sum+due);$("need").textContent=!n?"Check items off to add them up":miss?miss+" of "+n+" checked need"+(miss===1?"s":"")+" a price":"Includes "+money(due)+" tax";
   const hid=$("list").classList.contains("hid");
@@ -195,7 +200,7 @@ $("week").onclick=async()=>{
   for(const r of [...rows.values()]){const id=r.id,d={...r.d};if(!d.done)continue;
     if(favs.has(id))await step(id,()=>ref(id).update({done:false}),()=>ref(id).update({done:true}));
     else await step(id,()=>ref(id).delete(),()=>ref(id).set(d))}
-  for(const [id,f] of [...favs])if(!rows.has(id))await step(id,()=>ref(id).set({name:f.name,sec:f.sec,ord:f.ord||0,done:false}),()=>ref(id).delete());
+  for(const [id,f] of [...favs])if(!rows.has(id))await step(id,()=>ref(id).set({name:f.name,sec:f.sec,ord:f.ord||0,qty:qty(f),done:false}),()=>ref(id).delete());
   $("week").disabled=false;
   if(back.length)offer("Undo new week",async()=>{let all=true;for(const [id,u] of back)all=(await save(id,u))&&all;return all});
   say(!ok?"Some changes didn't save. This phone may be out of space.":back.length?"New week ready. Your favorites are on the list.":"Your favorites are already on the list.")};
