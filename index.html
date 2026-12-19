@@ -198,9 +198,9 @@ $("week").onclick=async()=>{
   $("week").disabled=true;const back=[];let ok=true;
   const step=async(id,fn,undo)=>{if(await save(id,fn))back.push([id,undo]);else ok=false};
   for(const r of [...rows.values()]){const id=r.id,d={...r.d};if(!d.done)continue;
-    if(favs.has(id))await step(id,()=>ref(id).update({done:false}),()=>ref(id).update({done:true}));
+    if(favs.has(id))await step(id,()=>ref(id).update({done:false,qty:1}),()=>ref(id).update({done:true,qty:qty(d)}));
     else await step(id,()=>ref(id).delete(),()=>ref(id).set(d))}
-  for(const [id,f] of [...favs])if(!rows.has(id))await step(id,()=>ref(id).set({name:f.name,sec:f.sec,ord:f.ord||0,qty:qty(f),done:false}),()=>ref(id).delete());
+  for(const [id,f] of [...favs])if(!rows.has(id))await step(id,()=>ref(id).set({name:f.name,sec:f.sec,ord:f.ord||0,qty:1,done:false}),()=>ref(id).delete());
   $("week").disabled=false;
   if(back.length)offer("Undo new week",async()=>{let all=true;for(const [id,u] of back)all=(await save(id,u))&&all;return all});
   say(!ok?"Some changes didn't save. This phone may be out of space.":back.length?"New week ready. Your favorites are on the list.":"Your favorites are already on the list.")};
