@@ -19,10 +19,10 @@ button,input,select{font:inherit;color:inherit}button{cursor:pointer;min-height:
 <style>
 header{background:var(--top);color:#fff;padding:calc(18px + env(safe-area-inset-top)) 0 18px;position:sticky;top:0;z-index:2}
 .t{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
-h1{margin:0;font-size:clamp(20px,6vw,32px);font-weight:800;line-height:1.05}#count{font-weight:600;flex:none;font-size:15px}
+h1{margin:0;font-size:clamp(20px,6vw,32px);font-weight:800;line-height:1.05}#store{display:block;appearance:none;-webkit-appearance:none;border:0;border-radius:6px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23ffcf4d' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 2px center/14px;color:#ffcf4d;font-weight:700;height:44px;margin-bottom:-10px;padding:0 26px 0 0;cursor:pointer}#store option{color:#16241b;background:#fff}#count{font-weight:600;flex:none;font-size:15px}
 .bar{height:8px;border-radius:4px;background:#ffffff38;margin-top:12px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:#ffcf4d;transition:width .2s}
 </style>
-<header><div class="w"><div class="t"><h1>Market Basket Plymouth</h1><span id="count" aria-live="polite"></span></div><div class="bar"><i id="fill"></i></div></div></header>
+<header><div class="w"><div class="t"><h1>Market Basket<select id="store" aria-label="Store"></select></h1><span id="count" aria-live="polite"></span></div><div class="bar"><i id="fill"></i></div></div></header>
 <style>
 form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding-top:16px}
 form input,form select{height:48px;border:1px solid var(--dim);border-radius:8px;background:var(--bg);padding:0 12px;width:100%}
@@ -111,18 +111,29 @@ for(const s of S){const b=document.createElement("section"),h=document.createEle
 const ref=id=>db.doc("items/"+id),fref=id=>db.doc("favs/"+id);
 // Prices are kept by item name, in cents, so an item keeps its price when it comes back another week.
 const key=n=>encodeURIComponent(String(n).trim().toLowerCase().replace(/[\s\/.]+/g,"-")).replace(/[^a-z0-9-]/gi,"_").slice(0,200)||"x";
-const pref=k=>db.doc("prices/"+k),price=d=>{const c=prices.get(key(d.name))?.cents;return Number.isFinite(c)?c:null};
+const pref=k=>db.doc("prices/"+k);
+// The first store is the main one. Its price is "cents"; the others are kept in "at" by store id.
+const STORES=[["plymouth","Plymouth"],["bourne","Bourne"],["brockton","Brockton"]],MAIN=STORES[0][0],num=c=>Number.isFinite(c)?c:null;
+let store=MAIN;const day=()=>new Date().toDateString();
+try{const p=JSON.parse(localStorage.getItem("grocery-store"));if(p?.day===day()&&STORES.some(x=>x[0]===p.id))store=p.id}catch{}
+const at=(p,id)=>num(id===MAIN?p?.cents:p?.at?.[id]);
+// own: paid at this store. price: that, or the best known price from another store as an estimate.
+const own=d=>at(prices.get(key(d.name)),store);
+const price=d=>{const p=prices.get(key(d.name));for(const id of [store,...STORES.map(x=>x[0])]){const c=at(p,id);if(c!==null)return c}return null};
+const est=d=>own(d)===null&&price(d)!==null;
 const qty=d=>Number.isInteger(d.qty)&&d.qty>0?d.qty:1;
 const money=c=>(c/100).toLocaleString("en-US",{style:"currency",currency:"USD"});
 // Tax is a percent: 6.25 is Massachusetts sales tax, 7 adds the local meals tax on hot or prepared food.
 const tax=d=>{const t=prices.get(key(d.name))?.tax;if(t===true)return 6.25;if(t===false)return 0;if(Number.isFinite(t))return t;
   if(/rotisserie|hot bar/i.test(d.name))return 7;
   return["Paper goods","Health & beauty"].includes(sec(d))&&!/tampon|\bpads\b|liners/i.test(d.name)?6.25:0};
-const setPrice=(d,cents,t=tax(d))=>{const k=key(d.name),name=d.name;return save("p"+k,()=>pref(k).set({name,cents,tax:t,sec:sec(d)}))};
+const setPrice=(d,cents,t=tax(d))=>{const k=key(d.name);return save("p"+k,()=>{const p=prices.get(k),n={name:d.name,cents:num(p?.cents),tax:t,sec:sec(d),at:{...p?.at}};
+  if(cents!==undefined){if(store===MAIN)n.cents=cents;else if(cents===null)delete n.at[store];else n.at[store]=cents}
+  return pref(k).set(n)})};
 // Keeps an item's section (and name, if it never had a price) so it can be suggested after it leaves the list.
 const remember=d=>{const k=key(d.name),p=prices.get(k);if(!pready||p&&p.sec===sec(d))return Promise.resolve(true);
   return save("p"+k,()=>p?pref(k).update({sec:sec(d)}):pref(k).set({name:d.name,cents:null,tax:tax(d),sec:sec(d)}))};
-const showPrice=r=>{const c=price(r.d);const t=tax(r.d),q=qty(r.d);r.price.textContent=c===null?(q>1?q+" × Add price":"Add price"):(q>1?q+" × ":"")+money(c)+(t?" + tax":"");r.count.textContent=q;r.less.disabled=q<2;r.more.disabled=q>98;r.taxed.value=String(t);r.price.classList.toggle("has",c!==null);r.price.setAttribute("aria-label",(c===null?"Add price for ":money(c)+", change price for ")+r.d.name);if(document.activeElement!==r.cost)r.cost.value=c===null?"":(c/100).toFixed(2)};
+const showPrice=r=>{const c=price(r.d);const t=tax(r.d),q=qty(r.d);r.price.textContent=c===null?(q>1?q+" × Add price":"Add price"):(q>1?q+" × ":"")+money(c)+(t?" + tax":"")+(est(r.d)?" est.":"");r.count.textContent=q;r.less.disabled=q<2;r.more.disabled=q>98;r.taxed.value=String(t);r.price.classList.toggle("has",c!==null);r.price.setAttribute("aria-label",(c===null?"Add price for ":money(c)+", change price for ")+r.d.name);if(document.activeElement!==r.cost){const o=own(r.d);r.cost.value=o===null?"":(o/100).toFixed(2);r.cost.placeholder=c===null?"0.00":(c/100).toFixed(2)}};
 const offer=(label,run)=>{last=run;$("undo").textContent=label;$("undo").hidden=false};
 const star=r=>{const on=favs.has(r.id);r.star.textContent=on?"★":"☆";r.star.setAttribute("aria-pressed",on);r.star.setAttribute("aria-label","Weekly favorite: "+r.d.name)};
 const chain=new Map();
@@ -146,12 +157,12 @@ function make(id){
   many.className="q";less.textContent="−";more.textContent="+";less.setAttribute("aria-label","One fewer");more.setAttribute("aria-label","One more");many.append(less,count,more);
   const step=k=>{const n=Math.min(99,Math.max(1,qty(r.d)+k));if(n!==qty(r.d))put(r,{qty:n})};less.onclick=()=>step(-1);more.onclick=()=>step(1);
   const taxed=r.taxed=document.createElement("select");taxed.className="tx";taxed.setAttribute("aria-label","Tax");for(const [v,t] of [["0","No tax"],["6.25","6.25% sales tax"],["7","7% prepared food tax"]]){const o=document.createElement("option");o.value=v;o.textContent=t;taxed.append(o)}
-  taxed.onchange=()=>{if(!pready){showPrice(r);return}setPrice(r.d,price(r.d),+taxed.value)};
+  taxed.onchange=()=>{if(!pready){showPrice(r);return}setPrice(r.d,undefined,+taxed.value)};
   m.append(lab,many,taxed,pick,up,dn);
   const open=()=>{for(const e of document.querySelectorAll(".m"))e.hidden=e!==m};
   r.price.onclick=()=>{if(!m.hidden){m.hidden=true;return}open();if(price(r.d)===null)cost.focus()};
   cost.onkeydown=e=>{if(e.key==="Enter")cost.blur()};
-  cost.onblur=()=>{const t=cost.value.replace(/[$\s]/g,"").replace(/,(?=\d{1,2}$)/,".").replace(/,/g,""),old=price(r.d);
+  cost.onblur=()=>{const t=cost.value.replace(/[$\s]/g,"").replace(/,(?=\d{1,2}$)/,".").replace(/,/g,""),old=own(r.d);
     if(!pready){if(t)say("Your prices haven't loaded yet. Try again in a moment.");showPrice(r);return}
     if(t&&!/^(\d+\.?\d*|\.\d+)$/.test(t)){say("Enter the price as a number, like 3.99.");showPrice(r);return}
     const c=t?Math.round(+t*100):null;if(c!==old)setPrice(r.d,c).then(()=>showPrice(r));else showPrice(r)};li.append(m);
@@ -161,14 +172,14 @@ function make(id){
   const shift=k=>{const a=[...li.parentNode.children].map(e=>e._r),i=a.indexOf(r),o=a[i+k];if(!o)return;const x=r.d.ord||0,y=o.d.ord||0;put(r,{ord:x===y?y+k:y});if(x!==y)put(o,{ord:x})};
   up.onclick=()=>shift(-1);dn.onclick=()=>shift(1);
   r.name.onkeydown=e=>{if(e.key==="Enter")r.name.blur()};
-  r.name.onblur=()=>{const v=r.name.value.trim();if(!v||v===r.d.name){r.name.value=r.d.name;return}const c=price(r.d);if(pready&&c!==null&&!prices.has(key(v)))setPrice({...r.d,name:v},c,tax(r.d));save(id,()=>ref(id).update({name:v}));if(favs.has(id))save("f"+id,()=>fref(id).update({name:v}))};
+  r.name.onblur=()=>{const v=r.name.value.trim();if(!v||v===r.d.name){r.name.value=r.d.name;return}const c=price(r.d);if(pready&&c!==null&&!prices.has(key(v))){const p={...prices.get(key(r.d.name)),name:v};save("p"+key(v),()=>pref(key(v)).set(p))}save(id,()=>ref(id).update({name:v}));if(favs.has(id))save("f"+id,()=>fref(id).update({name:v}))};
   r.del.onclick=()=>{const d={...r.d};if(price(d)!==null)remember(d);save(id,()=>ref(id).delete().then(()=>offer("Undo remove "+d.name,()=>save(id,()=>ref(id).set(d)))))};
   li._r=r;return r}
 function tally(){const a=[...rows.values()],n=a.filter(r=>r.box.checked).length;
   $("count").textContent=a.length?n+" of "+a.length+" done":"";$("fill").style.width=(a.length?n/a.length*100:0)+"%";
-  let sum=0,miss=0;const by={};for(const r of a)if(r.box.checked){const c=price(r.d);if(c===null){miss++;continue}const line=c*qty(r.d);sum+=line;const t=tax(r.d);if(t)by[t]=(by[t]||0)+line}
+  let sum=0,miss=0,rough=0;const by={};for(const r of a)if(r.box.checked){const c=price(r.d);if(c===null){miss++;continue}if(est(r.d))rough++;const line=c*qty(r.d);sum+=line;const t=tax(r.d);if(t)by[t]=(by[t]||0)+line}
   const due=Object.entries(by).reduce((x,[t,c])=>x+Math.round(c*t/100),0);
-  $("sum").textContent=money(sum+due);$("need").textContent=!n?"Check items off to add them up":miss?miss+" of "+n+" checked need"+(miss===1?"s":"")+" a price":"Includes "+money(due)+" tax";
+  $("sum").textContent=money(sum+due);$("need").textContent=!n?"Check items off to add them up":miss?miss+" of "+n+" checked need"+(miss===1?"s":"")+" a price":"Includes "+money(due)+" tax"+(rough?" · "+rough+" est.":"");
   const hid=$("list").classList.contains("hid");
   for(const s of S)lists[s].parentNode.hidden=!a.some(r=>r.sec===s&&!(hid&&r.box.checked))}
 function show(snap){
@@ -189,9 +200,14 @@ function suggest(){const q=plain($("add").value).split(" ").filter(Boolean),out=
   if(q.length){const seen=new Set([...rows.values()].map(r=>key(r.d.name)));
     for(const d of [...prices.values(),...favs.values()]){const k=key(d.name),w=plain(d.name).split(" ");if(seen.has(k)||!q.every(x=>w.some(y=>y.startsWith(x))))continue;seen.add(k);out.push(d)}}
   out.sort((a,b)=>plain(b.name).startsWith(q[0])-plain(a.name).startsWith(q[0])||String(a.name).localeCompare(String(b.name)));
-  $("sug").replaceChildren(...out.slice(0,5).map(d=>{const b=document.createElement("button"),n=document.createElement("span"),p=document.createElement("span"),c=price(d);b.type="button";n.textContent=d.name;p.textContent=c===null?"":money(c);b.append(n,p);b.onclick=()=>addItem(d.name,$("sec").value||guess(d.name));return b}));
+  $("sug").replaceChildren(...out.slice(0,5).map(d=>{const b=document.createElement("button"),n=document.createElement("span"),p=document.createElement("span"),c=price(d);b.type="button";n.textContent=d.name;p.textContent=c===null?"":money(c)+(est(d)?" est.":"");b.append(n,p);b.onclick=()=>addItem(d.name,$("sec").value||guess(d.name));return b}));
   $("sug").hidden=!out.length}
 $("add").oninput=suggest;
+for(const [v,t] of STORES){const o=document.createElement("option");o.value=v;o.textContent=t;$("store").append(o)}
+const fit=()=>{const c=document.createElement("canvas").getContext("2d"),y=getComputedStyle($("store"));c.font=y.fontWeight+" "+y.fontSize+" "+y.fontFamily;$("store").style.width=Math.ceil(c.measureText($("store").selectedOptions[0].textContent).width)+32+"px"};
+$("store").value=store;fit();addEventListener("resize",fit);document.fonts?.ready.then(fit);
+// The choice lasts for the day, then the list opens at the main store again.
+$("store").onchange=()=>{store=$("store").value;try{localStorage.setItem("grocery-store",JSON.stringify({id:store,day:day()}))}catch{}fit();for(const r of rows.values())showPrice(r);tally();suggest()};
 $("f").onsubmit=e=>{e.preventDefault();const v=$("add").value.trim();if(v)addItem(v)};
 $("hide").onclick=()=>{const h=$("list").classList.toggle("hid");$("hide").setAttribute("aria-pressed",h);$("hide").textContent=h?"Show checked":"Hide checked";tally()};
 $("reset").onclick=()=>{for(const r of rows.values())if(r.d.done)save(r.id,()=>ref(r.id).update({done:false}))};
