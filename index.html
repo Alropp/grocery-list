@@ -31,10 +31,12 @@ form button{background:var(--btn);color:var(--btnink);border:0;border-radius:8px
 @media(min-width:700px){form{grid-template-columns:minmax(0,1fr) 220px auto}form input{grid-column:auto}}
 .tools{display:flex;flex-wrap:wrap;gap:4px 20px;padding-top:6px}.tools button{background:none;border:0;padding:0;font-size:15px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
 #week{width:100%;margin-top:12px;border:2px solid var(--btn);border-radius:8px;background:none;color:light-dark(#17573a,#8fd6a8);font-weight:600}#week:disabled{opacity:.5}#tip{margin:8px 0 0;font-size:15px;color:var(--dim)}
+#sug{margin-top:8px;border:1px solid var(--dim);border-radius:8px;overflow:hidden}#sug button{display:flex;justify-content:space-between;gap:12px;width:100%;min-height:48px;align-items:center;border:0;border-bottom:1px solid var(--line);background:var(--bg);padding:6px 12px;text-align:left}#sug button:last-child{border-bottom:0}#sug span:last-child{flex:none;color:var(--dim)}
 #msg{margin:8px 0 0;color:var(--red);font-weight:600}
 </style>
 <main class="w">
 <form id="f"><input id="add" aria-label="New item" placeholder="Add an item" autocomplete="off" maxlength="120"><select id="sec" aria-label="Store section"><option value="">Pick the aisle for me</option></select><button>Add</button></form>
+<div id="sug" aria-label="Things you've bought before" hidden></div>
 <button id="week">Start new week</button><p id="tip">Tap ☆ on anything you buy every week. Start new week clears what you've checked off and puts your starred items back on the list. Tap an item's name to move it, or its price to change the price or how many.</p>
 <div class="tools"><button id="hide" aria-pressed="false">Hide checked</button><button id="reset">Uncheck all</button><button id="copy">Copy a backup</button><button id="load">Load a list</button><button id="undo" hidden></button></div>
 <p id="msg" role="status">Loading your list…</p>
@@ -87,7 +89,7 @@ const R=[
 ["Coffee, soup & pantry","coffee|k-?cup|cocoa|hot chocolate|cappuccino|tea\\b|pasta|spaghetti|ziti|penne|macaroni|noodle|sauce|beans|cereal|oat|flour|sugar|salt|oil\\b|vinegar|ketchup|mustard|mayo|dressing|syrup|honey|jelly|jam\\b|spice|seasoning|vanilla|nuts?\\b|pistachio|almond|cashew|peanut|walnut|crumbs|jell-?o|cookies?"],
 ["Produce","watermelon|eggplant|grape|cutie|clementine|orange|apple|banana|berr(y|ies)|strawberr|blueberr|raspberr|lettuce|tomato|onion|garlic|potato|carrot|celery|pepper|cucumber|broccoli|cauliflower|spinach|kale|salad|avocado|lemon|lime|melon|pear|peach|plum|mango|pineapple|mushroom|zucchini|squash|corn\\b|asparagus|herb|basil|parsley|cilantro|ginger|kiwi|cherr|fruit|vegetable|green beans"]
 ].map(([s,p])=>[s,new RegExp("\\b(?:"+p+")","i")]);
-const guess=n=>{const k=n.trim().toLowerCase();for(const d of [...[...rows.values()].map(r=>r.d),...favs.values()])if(String(d.name).toLowerCase()===k)return sec(d);
+const guess=n=>{const k=n.trim().toLowerCase();for(const d of [...[...rows.values()].map(r=>r.d),...favs.values(),...[...prices.values()].filter(p=>p.sec)])if(String(d.name).toLowerCase()===k)return sec(d);
   if(/\bgreen beans\b/i.test(n)&&!/can/i.test(n))return"Produce";
   return R.find(([,x])=>x.test(n))?.[0]||"Other"};
 const options=e=>{for(const s of S){const o=document.createElement("option");o.textContent=o.value=s;e.append(o)}};
@@ -116,7 +118,10 @@ const money=c=>(c/100).toLocaleString("en-US",{style:"currency",currency:"USD"})
 const tax=d=>{const t=prices.get(key(d.name))?.tax;if(t===true)return 6.25;if(t===false)return 0;if(Number.isFinite(t))return t;
   if(/rotisserie|hot bar/i.test(d.name))return 7;
   return["Paper goods","Health & beauty"].includes(sec(d))&&!/tampon|\bpads\b|liners/i.test(d.name)?6.25:0};
-const setPrice=(d,cents,t=tax(d))=>{const k=key(d.name),name=d.name;return save("p"+k,()=>pref(k).set({name,cents,tax:t}))};
+const setPrice=(d,cents,t=tax(d))=>{const k=key(d.name),name=d.name;return save("p"+k,()=>pref(k).set({name,cents,tax:t,sec:sec(d)}))};
+// Keeps an item's section (and name, if it never had a price) so it can be suggested after it leaves the list.
+const remember=d=>{const k=key(d.name),p=prices.get(k);if(!pready||p&&p.sec===sec(d))return Promise.resolve(true);
+  return save("p"+k,()=>p?pref(k).update({sec:sec(d)}):pref(k).set({name:d.name,cents:null,tax:tax(d),sec:sec(d)}))};
 const showPrice=r=>{const c=price(r.d);const t=tax(r.d),q=qty(r.d);r.price.textContent=c===null?(q>1?q+" × Add price":"Add price"):(q>1?q+" × ":"")+money(c)+(t?" + tax":"");r.count.textContent=q;r.less.disabled=q<2;r.more.disabled=q>98;r.taxed.value=String(t);r.price.classList.toggle("has",c!==null);r.price.setAttribute("aria-label",(c===null?"Add price for ":money(c)+", change price for ")+r.d.name);if(document.activeElement!==r.cost)r.cost.value=c===null?"":(c/100).toFixed(2)};
 const offer=(label,run)=>{last=run;$("undo").textContent=label;$("undo").hidden=false};
 const star=r=>{const on=favs.has(r.id);r.star.textContent=on?"★":"☆";r.star.setAttribute("aria-pressed",on);r.star.setAttribute("aria-label","Weekly favorite: "+r.d.name)};
@@ -157,7 +162,7 @@ function make(id){
   up.onclick=()=>shift(-1);dn.onclick=()=>shift(1);
   r.name.onkeydown=e=>{if(e.key==="Enter")r.name.blur()};
   r.name.onblur=()=>{const v=r.name.value.trim();if(!v||v===r.d.name){r.name.value=r.d.name;return}const c=price(r.d);if(pready&&c!==null&&!prices.has(key(v)))setPrice({...r.d,name:v},c,tax(r.d));save(id,()=>ref(id).update({name:v}));if(favs.has(id))save("f"+id,()=>fref(id).update({name:v}))};
-  r.del.onclick=()=>{const d={...r.d};save(id,()=>ref(id).delete().then(()=>offer("Undo remove "+d.name,()=>save(id,()=>ref(id).set(d)))))};
+  r.del.onclick=()=>{const d={...r.d};if(price(d)!==null)remember(d);save(id,()=>ref(id).delete().then(()=>offer("Undo remove "+d.name,()=>save(id,()=>ref(id).set(d)))))};
   li._r=r;return r}
 function tally(){const a=[...rows.values()],n=a.filter(r=>r.box.checked).length;
   $("count").textContent=a.length?n+" of "+a.length+" done":"";$("fill").style.width=(a.length?n/a.length*100:0)+"%";
@@ -175,10 +180,19 @@ function show(snap){
     paint(r)}
   for(const [id,r] of rows)if(!seen.has(id)){r.li.remove();rows.delete(id)}
   tally()}
-$("f").onsubmit=e=>{e.preventDefault();const v=$("add").value.trim();if(!v)return;
-  const id="i"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),d={name:v,sec:$("sec").value||guess(v),done:false,ord:Date.now()},auto=!$("sec").value;
-  if(ready){$("add").value="";$("sec").value=""}
-  save(id,()=>ref(id).set(d)).then?.(ok=>{if(ok)say(auto&&d.sec==="Other"?"Added "+v+" to Other. Tap its name to pick the aisle.":"Added "+v+" to "+d.sec+".")})};
+function addItem(v,where){
+  const id="i"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),pick=where||$("sec").value,d={name:v,sec:pick||guess(v),done:false,ord:Date.now()};
+  if(ready){$("add").value="";$("sec").value=""}suggest();
+  save(id,()=>ref(id).set(d)).then(ok=>{if(ok)say(!pick&&d.sec==="Other"?"Added "+v+" to Other. Tap its name to pick the aisle.":"Added "+v+" to "+d.sec+".")})}
+const plain=n=>String(n).normalize("NFD").replace(/[\u0300-\u036f&'‘’.]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+function suggest(){const q=plain($("add").value).split(" ").filter(Boolean),out=[];
+  if(q.length){const seen=new Set([...rows.values()].map(r=>key(r.d.name)));
+    for(const d of [...prices.values(),...favs.values()]){const k=key(d.name),w=plain(d.name).split(" ");if(seen.has(k)||!q.every(x=>w.some(y=>y.startsWith(x))))continue;seen.add(k);out.push(d)}}
+  out.sort((a,b)=>plain(b.name).startsWith(q[0])-plain(a.name).startsWith(q[0])||String(a.name).localeCompare(String(b.name)));
+  $("sug").replaceChildren(...out.slice(0,5).map(d=>{const b=document.createElement("button"),n=document.createElement("span"),p=document.createElement("span"),c=price(d);b.type="button";n.textContent=d.name;p.textContent=c===null?"":money(c);b.append(n,p);b.onclick=()=>addItem(d.name,$("sec").value||guess(d.name));return b}));
+  $("sug").hidden=!out.length}
+$("add").oninput=suggest;
+$("f").onsubmit=e=>{e.preventDefault();const v=$("add").value.trim();if(v)addItem(v)};
 $("hide").onclick=()=>{const h=$("list").classList.toggle("hid");$("hide").setAttribute("aria-pressed",h);$("hide").textContent=h?"Show checked":"Hide checked";tally()};
 $("reset").onclick=()=>{for(const r of rows.values())if(r.d.done)save(r.id,()=>ref(r.id).update({done:false}))};
 $("copy").onclick=async()=>{if(!ready||!fready||!pready){say("Your list hasn't finished loading. Try again in a moment.");return}
@@ -199,7 +213,7 @@ $("week").onclick=async()=>{
   const step=async(id,fn,undo)=>{if(await save(id,fn))back.push([id,undo]);else ok=false};
   for(const r of [...rows.values()]){const id=r.id,d={...r.d};if(!d.done)continue;
     if(favs.has(id))await step(id,()=>ref(id).update({done:false,qty:1}),()=>ref(id).update({done:true,qty:qty(d)}));
-    else await step(id,()=>ref(id).delete(),()=>ref(id).set(d))}
+    else{await remember(d);await step(id,()=>ref(id).delete(),()=>ref(id).set(d))}}
   for(const [id,f] of [...favs])if(!rows.has(id))await step(id,()=>ref(id).set({name:f.name,sec:f.sec,ord:f.ord||0,qty:1,done:false}),()=>ref(id).delete());
   $("week").disabled=false;
   if(back.length)offer("Undo new week",async()=>{let all=true;for(const [id,u] of back)all=(await save(id,u))&&all;return all});
