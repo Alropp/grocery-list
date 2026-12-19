@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Grocery list</title>
+<meta name="description" content="A grocery checklist in store order with prices and a running total.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Groceries">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#17573a">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111a14);--ink:light-dark(#16241b,#eef4ee);--dim:light-dark(#5c6b61,#a3b3a8);--line:light-dark(#dfe6e0,#2b3930);--top:light-dark(#17573a,#0d3a26);--red:light-dark(#c8321f,#ff8a73);--btn:light-dark(#17573a,#8fd6a8);--btnink:light-dark(#fff,#0c2417)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer;min-height:44px}
+:focus-visible{outline:3px solid var(--red);outline-offset:1px}[hidden]{display:none!important}
+.w{max-width:1100px;margin:auto;padding-inline:16px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{background:var(--top);color:#fff;padding:calc(18px + env(safe-area-inset-top)) 0 18px;position:sticky;top:0;z-index:2}
+.t{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+h1{margin:0;font-size:32px;font-weight:800;line-height:1.05}#count{font-weight:600}
+.bar{height:8px;border-radius:4px;background:#ffffff38;margin-top:12px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:#ffcf4d;transition:width .2s}
+</style>
+<header><div class="w"><div class="t"><h1>Grocery list</h1><span id="count" aria-live="polite"></span></div><div class="bar"><i id="fill"></i></div></div></header>
+<style>
+form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding-top:16px}
+form input,form select{height:48px;border:1px solid var(--dim);border-radius:8px;background:var(--bg);padding:0 12px;width:100%}
+form input{grid-column:1/-1}
+form button{background:var(--btn);color:var(--btnink);border:0;border-radius:8px;padding:0 24px;font-weight:600}
+@media(min-width:700px){form{grid-template-columns:minmax(0,1fr) 220px auto}form input{grid-column:auto}}
+.tools{display:flex;flex-wrap:wrap;gap:4px 20px;padding-top:6px}.tools button{background:none;border:0;padding:0;font-size:15px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+#week{width:100%;margin-top:12px;border:2px solid var(--btn);border-radius:8px;background:none;color:light-dark(#17573a,#8fd6a8);font-weight:600}#week:disabled{opacity:.5}#tip{margin:8px 0 0;font-size:15px;color:var(--dim)}
+#msg{margin:8px 0 0;color:var(--red);font-weight:600}
+</style>
+<main class="w">
+<form id="f"><input id="add" aria-label="New item" placeholder="Add an item" autocomplete="off" maxlength="120"><select id="sec" aria-label="Store section"><option value="">Pick the aisle for me</option></select><button>Add</button></form>
+<button id="week">Start new week</button><p id="tip">Tap ☆ on anything you buy every week. Start new week clears what you've checked off and puts your starred items back on the list. Tap an item's name to move it, or its price to change it.</p>
+<div class="tools"><button id="hide" aria-pressed="false">Hide checked</button><button id="reset">Uncheck all</button><button id="copy">Copy a backup</button><button id="load">Load a list</button><button id="undo" hidden></button></div>
+<p id="msg" role="status">Loading your list…</p>
+<style>
+#list{columns:320px;column-gap:40px;padding:8px 0 130px}
+section{break-inside:avoid;padding-top:18px}h2{font-size:18px;font-weight:800;margin:0 0 2px}
+ul{list-style:none;margin:0;padding:0}li{display:flex;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--line)}
+.c{display:grid;place-items:center;width:44px;height:48px;margin-left:-8px;flex:none;cursor:pointer}
+.c input{width:26px;height:26px;margin:0;accent-color:var(--btn);cursor:pointer}
+.n{flex:1;height:48px;border:0;background:none;padding:0 4px}
+.m{flex:1 0 100%;display:flex;gap:8px;padding:0 0 10px 40px}.m select{flex:1;height:44px;border:1px solid var(--dim);border-radius:8px;background:var(--bg);padding:0 8px;font-size:16px}.m button{width:48px;border:1px solid var(--dim);border-radius:8px;background:none;font-size:20px}
+.i{flex:1}.i .n{display:block;width:100%;height:36px}.p{min-height:30px;border:0;background:none;padding:0 4px 8px;font-size:15px;line-height:1.4;color:var(--dim);text-decoration:underline;text-underline-offset:3px}.p.has{color:var(--ink);font-weight:600;text-decoration:none;font-variant-numeric:tabular-nums}
+.m{flex-wrap:wrap}.m .tx{flex:1 0 100%}.m label{flex:1 0 100%;display:flex;align-items:center;gap:8px}.m label input{flex:1;height:44px;border:1px solid var(--dim);border-radius:8px;background:var(--bg);padding:0 12px}
+.done .n{text-decoration:line-through;color:var(--dim)}
+.s{width:44px;flex:none;border:0;background:none;padding:0;color:var(--dim);font-size:24px;line-height:1}.s[aria-pressed=true]{color:light-dark(#b87400,#ffcf4d)}
+.x{width:40px;padding:0;flex:none;border:0;background:none;color:var(--dim);font-size:22px;line-height:1}
+.hid .done{display:none}
+</style>
+<style>
+#paste{margin-top:12px;padding:12px;border:2px solid var(--btn);border-radius:8px}#paste textarea{display:block;width:100%;height:96px;margin:6px 0 10px;border:1px solid var(--dim);border-radius:8px;background:var(--bg);color:var(--ink);padding:10px;font:16px/1.4 system-ui}
+#paste button{border:1px solid var(--dim);border-radius:8px;background:none;padding:0 18px;margin-right:8px;font-weight:600}
+</style>
+<div id="paste" hidden><label>Paste your copied list or backup here. It replaces what's on this phone.<textarea id="data" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea></label><button id="go">Load it</button><button id="no">Cancel</button></div>
+<div id="list"></div>
+</main>
+<style>
+#total{position:fixed;inset:auto 0 0;z-index:3;background:var(--top);color:#fff;padding:10px 0 calc(10px + env(safe-area-inset-bottom));box-shadow:0 -2px 12px #0004}
+#total .w{display:flex;justify-content:space-between;align-items:center;gap:16px}#total b{display:block;font-weight:600}#need{display:block;font-size:14px}#sum{font-size:32px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+</style>
+<div id="total" role="region" aria-label="Running total"><div class="w"><span><b>In your cart</b><span id="need"></span></span><output id="sum" aria-live="polite">$0.00</output></div></div>
+<script>
+{
+const S=["Dairy & eggs","Deli & ground beef","Coffee, soup & pantry","Drinks","Chips & crackers","Paper goods","Health & beauty","Other","Bakery","Frozen foods","Chicken & sausage","Produce","Ice cream"];
+const OLD={"Meat & deli":"Deli & ground beef","Pantry & snacks":"Coffee, soup & pantry","Coffee & cocoa":"Coffee, soup & pantry","Frozen":"Ice cream"};
+const sec=d=>S.includes(d.sec)?d.sec:OLD[d.sec]||"Other";
+// First match wins, so specific phrases come before general words.
+const R=[
+["Ice cream","ice cream|mochi|popsicle|sherbet|sorbet|gelato|klondike|ice pop|fudgsicle"],
+["Health & beauty","tooth|floss|mouthwash|shampoo|conditioner|soap|body wash|deodorant|razor|shav|tampon|pads|makeup|wipes|lotion|sunscreen|claritin|zyrtec|allerg|advil|tylenol|ibuprofen|aspirin|vitamin|medicine|cough|band-?aid|patches|q-?tip|cotton|hair ?spray|tums|melatonin"],
+["Paper goods","paper towel|toilet paper|paper plate|napkin|plates|straws|tissue|kleenex|foil|plastic wrap|saran|ziploc|trash bag|garbage bag|paper cup|plastic cup|solo cup|forks|spoons|parchment|detergent|laundry|dryer sheet|bleach|cleaner|sponge|lysol|clorox|batter(y|ies)|pt$|tp$"],
+["Frozen foods","frozen|waffle|eggo|tater tot|pizza roll|hot pocket|french fries|bagel bites|uncrustable"],
+["Coffee, soup & pantry","peanut butter|almond butter|apple ?sauce|tomato (sauce|paste|soup)|(diced|crushed|canned|can|cans)\\b.*tomato|tomato.*\\bcans?\\b|canned|cans? of|broth|stock|soup|ramen|coconut milk|evaporated|condensed|cream of|baking|black pepper|chicken noodle|tuna|egg noodle|rice|cake mix|hot sauce|soy sauce|garlic powder|onion powder|lemon juice|lime juice|banana pepper|pickle|dried|raisin"],
+["Chips & crackers","chips|cheeto|dorito|frito|tostito|pringle|pretzel|popcorn|saltine|cracker|ritz|goldfish|cheez|triscuit|oreo|candy|snack|salsa|granola bar|veggie straw"],
+["Drinks","soda|coke|pepsi|sprite|dr\\.? ?pepper|ginger ale|seltzer|water\\b|electroli|gatorade|powerade|lemonade|iced tea|apple juice|cranberry juice|grape juice|v8|red bull|tonic|root beer|fanta|polar"],
+["Dairy & eggs","iced coffee|creamer|eggs?\\b|lactaid|milk|yogurt|butter\\b|margarine|cream cheese|cream\\b|half (and|&|n) half|cheese|orange juice|pillsbury|pilsbury|cookie dough|crescent|cinnamon roll|biscuit|pudding"],
+["Bakery","bread|bagel|muffin|rolls?\\b|buns?\\b|tortilla|wraps?\\b|pita|donut|croissant|cake|pie\\b|baguette"],
+["Deli & ground beef","mortadella|turkey|ham\\b|salami|bologna|roast beef|prosciutto|pepperoni|capicola|deli|cold cut|hamburg|hamburger|ground beef|ground meat|bacon|hot dog|liverwurst"],
+["Chicken & sausage","chicken|sausage|steak|pork|ribs|beef|lamb|veal|meatball|salmon|shrimp|fish|cod\\b|haddock|scallop|lobster|kielbasa"],
+["Coffee, soup & pantry","coffee|k-?cup|cocoa|hot chocolate|cappuccino|tea\\b|pasta|spaghetti|ziti|penne|macaroni|noodle|sauce|beans|cereal|oat|flour|sugar|salt|oil\\b|vinegar|ketchup|mustard|mayo|dressing|syrup|honey|jelly|jam\\b|spice|seasoning|vanilla|nuts?\\b|pistachio|almond|cashew|peanut|walnut|crumbs|jell-?o|cookies?"],
+["Produce","watermelon|eggplant|grape|cutie|clementine|orange|apple|banana|berr(y|ies)|strawberr|blueberr|raspberr|lettuce|tomato|onion|garlic|potato|carrot|celery|pepper|cucumber|broccoli|cauliflower|spinach|kale|salad|avocado|lemon|lime|melon|pear|peach|plum|mango|pineapple|mushroom|zucchini|squash|corn\\b|asparagus|herb|basil|parsley|cilantro|ginger|kiwi|cherr|fruit|vegetable|green beans"]
+].map(([s,p])=>[s,new RegExp("\\b(?:"+p+")","i")]);
+const guess=n=>{const k=n.trim().toLowerCase();for(const d of [...[...rows.values()].map(r=>r.d),...favs.values()])if(String(d.name).toLowerCase()===k)return sec(d);
+  if(/\bgreen beans\b/i.test(n)&&!/can/i.test(n))return"Produce";
+  return R.find(([,x])=>x.test(n))?.[0]||"Other"};
+const options=e=>{for(const s of S){const o=document.createElement("option");o.textContent=o.value=s;e.append(o)}};
+const $=i=>document.getElementById(i),rows=new Map(),favs=new Map(),prices=new Map(),lists={};
+// Everything is kept in this phone's browser storage. Nothing is sent anywhere.
+const local=(()=>{const K="grocery-list-v1",N=["items","favs","prices"],subs={items:[],favs:[],prices:[]};
+  const read=()=>{let d={};try{d=JSON.parse(localStorage.getItem(K))||{}}catch{}return Object.fromEntries(N.map(n=>[n,d[n]||{}]))};
+  const snap=n=>({docs:Object.entries(read()[n]).map(([id,d])=>({id,data:()=>d}))}),tell=n=>subs[n].forEach(f=>f(snap(n)));
+  const write=d=>localStorage.setItem(K,JSON.stringify(d));
+  addEventListener("storage",e=>{if(e.key===K)N.forEach(tell)});
+  return{all:read,replace:d=>{write(d);["prices","favs","items"].forEach(tell)},
+    collection:n=>({onSnapshot:f=>{subs[n].push(f);f(snap(n))}}),
+    doc:p=>{const i=p.indexOf("/"),n=p.slice(0,i),id=p.slice(i+1),change=async f=>{const d=read();f(d[n]);write(d);tell(n)};
+      return{set:v=>change(c=>{c[id]=v}),update:v=>change(c=>{if(!c[id])throw Error("missing");c[id]={...c[id],...v}}),delete:()=>change(c=>{delete c[id]})}}}})();
+let db=null,ready=false,fready=false,pready=false,last=null,timer;
+const say=t=>{$("msg").textContent=t;$("msg").hidden=!t};
+options($("sec"));
+for(const s of S){const b=document.createElement("section"),h=document.createElement("h2"),u=document.createElement("ul");h.textContent=s;b.append(h,u);b.hidden=true;$("list").append(b);lists[s]=u}
+const ref=id=>db.doc("items/"+id),fref=id=>db.doc("favs/"+id);
+// Prices are kept by item name, in cents, so an item keeps its price when it comes back another week.
+const key=n=>encodeURIComponent(String(n).trim().toLowerCase().replace(/[\s\/.]+/g,"-")).replace(/[^a-z0-9-]/gi,"_").slice(0,200)||"x";
+const pref=k=>db.doc("prices/"+k),price=d=>{const c=prices.get(key(d.name))?.cents;return Number.isFinite(c)?c:null};
+const money=c=>(c/100).toLocaleString("en-US",{style:"currency",currency:"USD"});
+// Tax is a percent: 6.25 is Massachusetts sales tax, 7 adds the local meals tax on hot or prepared food.
+const tax=d=>{const t=prices.get(key(d.name))?.tax;if(t===true)return 6.25;if(t===false)return 0;if(Number.isFinite(t))return t;
+  if(/rotisserie|hot bar/i.test(d.name))return 7;
+  return["Paper goods","Health & beauty"].includes(sec(d))&&!/tampon|\bpads\b|liners/i.test(d.name)?6.25:0};
+const setPrice=(d,cents,t=tax(d))=>{const k=key(d.name),name=d.name;return save("p"+k,()=>pref(k).set({name,cents,tax:t}))};
+const showPrice=r=>{const c=price(r.d);const t=tax(r.d);r.price.textContent=c===null?"Add price":money(c)+(t?" + tax":"");r.taxed.value=String(t);r.price.classList.toggle("has",c!==null);r.price.setAttribute("aria-label",(c===null?"Add price for ":money(c)+", change price for ")+r.d.name);if(document.activeElement!==r.cost)r.cost.value=c===null?"":(c/100).toFixed(2)};
+const offer=(label,run)=>{last=run;$("undo").textContent=label;$("undo").hidden=false};
+const star=r=>{const on=favs.has(r.id);r.star.textContent=on?"★":"☆";r.star.setAttribute("aria-pressed",on);r.star.setAttribute("aria-label","Weekly favorite: "+r.d.name)};
+const chain=new Map();
+function save(id,fn){
+  if(!ready){say("Your list hasn't loaded yet, so that wasn't saved.");return Promise.resolve(false)}
+  const p=(chain.get(id)||Promise.resolve()).then(fn).then(()=>{say("");return true}).catch(()=>{say("That change didn't save. This phone may be out of space.");const r=rows.get(id);if(r){paint(r);tally()}return false});
+  chain.set(id,p);return p}
+function paint(r){const d=r.d;r.box.checked=!!d.done;r.li.classList.toggle("done",!!d.done);
+  if(document.activeElement!==r.name)r.name.value=String(d.name||"");
+  r.box.setAttribute("aria-label","Got "+d.name);r.del.setAttribute("aria-label","Remove "+d.name);star(r);showPrice(r)}
+function make(id){
+  const r={id,d:{}},li=r.li=document.createElement("li"),l=document.createElement("label");l.className="c";
+  r.box=document.createElement("input");r.box.type="checkbox";l.append(r.box);
+  r.name=document.createElement("input");r.name.className="n";r.name.maxLength=120;r.name.setAttribute("aria-label","Item name");
+  r.del=document.createElement("button");r.del.className="x";r.del.textContent="×";r.star=document.createElement("button");r.star.className="s";const info=document.createElement("div");info.className="i";r.price=document.createElement("button");r.price.className="p";info.append(r.name,r.price);li.append(l,info,r.star,r.del);
+  r.star.onclick=()=>{if(!fready){say("Your favorites haven't loaded yet. Try again in a moment.");return}const on=favs.has(id),{name,sec,ord}=r.d;save("f"+id,()=>on?fref(id).delete():fref(id).set({name,sec,ord:ord||0}))};
+  r.box.onchange=()=>{const v=r.box.checked;li.classList.toggle("done",v);tally();save(id,()=>ref(id).update({done:v}))};
+  const m=document.createElement("div"),up=document.createElement("button"),dn=document.createElement("button"),pick=r.pick=document.createElement("select");
+  m.className="m";m.hidden=true;options(pick);pick.setAttribute("aria-label","Move to section");up.textContent="↑";dn.textContent="↓";up.setAttribute("aria-label","Move up");dn.setAttribute("aria-label","Move down");const lab=document.createElement("label"),cost=r.cost=document.createElement("input");cost.inputMode="decimal";cost.placeholder="0.00";cost.maxLength=9;lab.append("Price $",cost);
+  const taxed=r.taxed=document.createElement("select");taxed.className="tx";taxed.setAttribute("aria-label","Tax");for(const [v,t] of [["0","No tax"],["6.25","6.25% sales tax"],["7","7% prepared food tax"]]){const o=document.createElement("option");o.value=v;o.textContent=t;taxed.append(o)}
+  taxed.onchange=()=>{if(!pready){showPrice(r);return}setPrice(r.d,price(r.d),+taxed.value)};
+  m.append(lab,taxed,pick,up,dn);
+  const open=()=>{for(const e of document.querySelectorAll(".m"))e.hidden=e!==m};
+  r.price.onclick=()=>{open();cost.focus();cost.select()};
+  cost.onkeydown=e=>{if(e.key==="Enter")cost.blur()};
+  cost.onblur=()=>{const t=cost.value.replace(/[$\s]/g,"").replace(/,(?=\d{1,2}$)/,".").replace(/,/g,""),old=price(r.d);
+    if(!pready){if(t)say("Your prices haven't loaded yet. Try again in a moment.");showPrice(r);return}
+    if(t&&!/^(\d+\.?\d*|\.\d+)$/.test(t)){say("Enter the price as a number, like 3.99.");showPrice(r);return}
+    const c=t?Math.round(+t*100):null;if(c!==old)setPrice(r.d,c).then(()=>showPrice(r));else showPrice(r)};li.append(m);
+  r.name.onfocus=open;
+  const put=(x,c)=>{save(x.id,()=>ref(x.id).update(c));if(favs.has(x.id))save("f"+x.id,()=>fref(x.id).update(c))};
+  pick.onchange=()=>put(r,{sec:pick.value,ord:Date.now()});
+  const shift=k=>{const a=[...li.parentNode.children].map(e=>e._r),i=a.indexOf(r),o=a[i+k];if(!o)return;const x=r.d.ord||0,y=o.d.ord||0;put(r,{ord:x===y?y+k:y});if(x!==y)put(o,{ord:x})};
+  up.onclick=()=>shift(-1);dn.onclick=()=>shift(1);
+  r.name.onkeydown=e=>{if(e.key==="Enter")r.name.blur()};
+  r.name.onblur=()=>{const v=r.name.value.trim();if(!v||v===r.d.name){r.name.value=r.d.name;return}const c=price(r.d);if(pready&&c!==null&&!prices.has(key(v)))setPrice({...r.d,name:v},c,tax(r.d));save(id,()=>ref(id).update({name:v}));if(favs.has(id))save("f"+id,()=>fref(id).update({name:v}))};
+  r.del.onclick=()=>{const d={...r.d};save(id,()=>ref(id).delete().then(()=>offer("Undo remove "+d.name,()=>save(id,()=>ref(id).set(d)))))};
+  li._r=r;return r}
+function tally(){const a=[...rows.values()],n=a.filter(r=>r.box.checked).length;
+  $("count").textContent=a.length?n+" of "+a.length+" done":"";$("fill").style.width=(a.length?n/a.length*100:0)+"%";
+  let sum=0,miss=0;const by={};for(const r of a)if(r.box.checked){const c=price(r.d);if(c===null){miss++;continue}sum+=c;const t=tax(r.d);if(t)by[t]=(by[t]||0)+c}
+  const due=Object.entries(by).reduce((x,[t,c])=>x+Math.round(c*t/100),0);
+  $("sum").textContent=money(sum+due);$("need").textContent=!n?"Check items off to add them up":miss?miss+" of "+n+" checked need"+(miss===1?"s":"")+" a price":"Includes "+money(due)+" tax";
+  const hid=$("list").classList.contains("hid");
+  for(const s of S)lists[s].parentNode.hidden=!a.some(r=>r.sec===s&&!(hid&&r.box.checked))}
+function show(snap){
+  const seen=new Set();
+  const docs=snap.docs.map(x=>({id:x.id,d:x.data()})).sort((a,b)=>(a.d.ord||0)-(b.d.ord||0));
+  for(const {id,d} of docs){seen.add(id);let r=rows.get(id);if(!r)rows.set(id,r=make(id));
+    const s=sec(d),o=d.ord||0;r.d=d;r.pick.value=s;
+    if(r.sec!==s||r.li._o!==o){r.sec=s;r.li._o=o;const next=[...lists[s].children].find(e=>e!==r.li&&e._o>o);lists[s].insertBefore(r.li,next||null)}
+    paint(r)}
+  for(const [id,r] of rows)if(!seen.has(id)){r.li.remove();rows.delete(id)}
+  tally()}
+$("f").onsubmit=e=>{e.preventDefault();const v=$("add").value.trim();if(!v)return;
+  const id="i"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),d={name:v,sec:$("sec").value||guess(v),done:false,ord:Date.now()},auto=!$("sec").value;
+  if(ready){$("add").value="";$("sec").value=""}
+  save(id,()=>ref(id).set(d)).then?.(ok=>{if(ok)say(auto&&d.sec==="Other"?"Added "+v+" to Other. Tap its name to pick the aisle.":"Added "+v+" to "+d.sec+".")})};
+$("hide").onclick=()=>{const h=$("list").classList.toggle("hid");$("hide").setAttribute("aria-pressed",h);$("hide").textContent=h?"Show checked":"Hide checked";tally()};
+$("reset").onclick=()=>{for(const r of rows.values())if(r.d.done)save(r.id,()=>ref(r.id).update({done:false}))};
+$("copy").onclick=async()=>{if(!ready||!fready||!pready){say("Your list hasn't finished loading. Try again in a moment.");return}
+  const t=JSON.stringify({groceryList:1,items:Object.fromEntries([...rows].map(([k,r])=>[k,r.d])),favs:Object.fromEntries(favs),prices:Object.fromEntries(prices)});
+  try{await navigator.clipboard.writeText(t);say("Backup copied. Paste it into Notes to keep it.")}catch{say("Copying was blocked. Tap the button again.")}};
+$("load").onclick=()=>{$("paste").hidden=false;$("data").focus()};
+$("no").onclick=()=>{$("paste").hidden=true;$("data").value=""};
+$("go").onclick=()=>{let d;try{d=JSON.parse($("data").value)}catch{}
+  const good=x=>x&&typeof x==="object"&&!Array.isArray(x)&&Object.values(x).every(v=>v&&typeof v==="object"&&typeof v.name==="string");
+  if(!d||!good(d.items)||!good(d.favs)||!good(d.prices)){say("That doesn't look like a copied grocery list. Copy it again and paste the whole thing.");return}
+  const old=local.all();try{local.replace({items:d.items,favs:d.favs,prices:d.prices})}catch{say("This phone couldn't save the list. Check that private browsing is off.");return}
+  $("no").onclick();say("Loaded "+Object.keys(d.items).length+" items.");offer("Undo load",async()=>{local.replace(old);return true})};
+$("undo").onclick=async()=>{const run=last;if(!run)return;$("undo").disabled=true;if(await run()){$("undo").hidden=true;last=null}$("undo").disabled=false};
+$("week").onclick=async()=>{
+  if(!ready||!fready){say("Your list hasn't loaded yet. Try again in a moment.");return}
+  if(!favs.size){say("Star at least one item first, then start a new week.");return}
+  $("week").disabled=true;const back=[];let ok=true;
+  const step=async(id,fn,undo)=>{if(await save(id,fn))back.push([id,undo]);else ok=false};
+  for(const r of [...rows.values()]){const id=r.id,d={...r.d};if(!d.done)continue;
+    if(favs.has(id))await step(id,()=>ref(id).update({done:false}),()=>ref(id).update({done:true}));
+    else await step(id,()=>ref(id).delete(),()=>ref(id).set(d))}
+  for(const [id,f] of [...favs])if(!rows.has(id))await step(id,()=>ref(id).set({name:f.name,sec:f.sec,ord:f.ord||0,done:false}),()=>ref(id).delete());
+  $("week").disabled=false;
+  if(back.length)offer("Undo new week",async()=>{let all=true;for(const [id,u] of back)all=(await save(id,u))&&all;return all});
+  say(!ok?"Some changes didn't save. This phone may be out of space.":back.length?"New week ready. Your favorites are on the list.":"Your favorites are already on the list.")};
+timer=setTimeout(()=>say("Still loading. If this stays, check that you're online and signed in."),10000);
+(async()=>{
+  db=local;navigator.storage?.persist?.().catch(()=>{});
+  db.collection("favs").onSnapshot(s=>{fready=true;favs.clear();for(const x of s.docs)favs.set(x.id,x.data());for(const r of rows.values())star(r)},()=>say("Your favorites couldn't load. Close the list and open it again."));
+  db.collection("prices").onSnapshot(s=>{pready=true;prices.clear();for(const x of s.docs)prices.set(x.id,x.data());for(const r of rows.values())showPrice(r);tally()},()=>say("Your prices couldn't load. Close the list and open it again."));
+  db.collection("items").onSnapshot(s=>{clearTimeout(timer);if(!ready)say("");ready=true;show(s);if(!s.docs.length&&!s.metadata?.fromCache)say("Your list is empty. Tap Load a list to bring yours over, or add an item above.")},
+    ()=>{clearTimeout(timer);say("The list couldn't load. Close it and open it again.")});
+})().catch(()=>{clearTimeout(timer);say("The list couldn't load. Close it and open it again.")});
+}
+if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+</script></body></html>
