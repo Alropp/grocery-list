@@ -19,10 +19,14 @@ button,input,select{font:inherit;color:inherit}button{cursor:pointer;min-height:
 <style>
 header{background:var(--top);color:#fff;padding:calc(18px + env(safe-area-inset-top)) 0 18px;position:sticky;top:0;z-index:2}
 .t{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
-h1{margin:0;font-size:clamp(20px,6vw,32px);font-weight:800;line-height:1.05}#store{display:block;appearance:none;-webkit-appearance:none;border:0;border-radius:6px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23ffcf4d' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 2px center/14px;color:#ffcf4d;font-weight:700;height:44px;margin-bottom:-10px;padding:0 26px 0 0;cursor:pointer}#store option{color:#16241b;background:#fff}#count{font-weight:600;flex:none;font-size:15px}
+h1{margin:0;font-size:clamp(20px,6vw,32px);font-weight:800;line-height:1.05}#storewrap{position:relative;display:block}#storebtn{display:block;font:inherit;text-align:left;line-height:44px;white-space:nowrap;appearance:none;-webkit-appearance:none;border:0;border-radius:6px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23ffcf4d' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 2px center/14px;color:#ffcf4d;font-weight:700;height:44px;margin-bottom:-10px;padding:0 26px 0 0;cursor:pointer}#storemenu{position:absolute;top:48px;left:0;z-index:50;min-width:250px;padding:8px 0;border-radius:12px;background:light-dark(#fff,#1f2a23);color:light-dark(#12261a,#eef3ef);box-shadow:0 10px 30px rgba(0,0,0,.28);line-height:1.2}
+#storemenu .chain,#storemenu .town{display:flex;align-items:center;gap:10px;box-sizing:border-box;width:100%;min-height:44px;padding:0 18px;border:0;background:none;color:inherit;font:inherit;font-size:19px;font-weight:700;text-align:left}
+#storemenu button{cursor:pointer}#storemenu .town{font-size:16px;font-weight:500;padding-left:38px}
+#storemenu button:hover,#storemenu button:focus-visible{background:light-dark(#eef4ef,#2a382f);outline:none}
+#storemenu [aria-selected="true"]{color:light-dark(#0b6b35,#86dfaa)}#storemenu [aria-selected="true"]::after{content:"✓";margin-left:auto}#store option{color:#16241b;background:#fff}#count{font-weight:600;flex:none;font-size:15px}
 .bar{height:8px;border-radius:4px;background:#ffffff38;margin-top:12px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:#ffcf4d;transition:width .2s}
 </style>
-<header><div class="w"><div class="t"><h1><span id="chain">Market Basket</span><select id="store" aria-label="Store"></select></h1><span id="count" aria-live="polite"></span></div><div class="bar"><i id="fill"></i></div></div></header>
+<header><div class="w"><div class="t"><h1><span id="chain">Market Basket</span><span id="storewrap"><button type="button" id="storebtn" aria-haspopup="listbox" aria-expanded="false" aria-label="Store"><span id="storelbl"></span></button><select id="store" aria-label="Store" hidden></select><div id="storemenu" role="listbox" aria-label="Choose a store" hidden></div></span></h1><span id="count" aria-live="polite"></span></div><div class="bar"><i id="fill"></i></div></div></header>
 <style>
 form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding-top:16px}
 form input,form select{height:48px;border:1px solid var(--dim);border-radius:8px;background:var(--bg);padding:0 12px;width:100%}
@@ -204,8 +208,23 @@ function suggest(){const q=plain($("add").value).split(" ").filter(Boolean),out=
   $("sug").replaceChildren(...out.slice(0,5).map(d=>{const b=document.createElement("button"),n=document.createElement("span"),p=document.createElement("span"),c=price(d);b.type="button";n.textContent=d.name;p.textContent=c===null?"":money(c)+(est(d)?" est.":"");b.append(n,p);b.onclick=()=>addItem(d.name,$("sec").value||guess(d.name));return b}));
   $("sug").hidden=!out.length}
 $("add").oninput=suggest;
-for(const [v,t] of STORES){const o=document.createElement("option");o.value=v;o.textContent=t;$("store").append(o)}
-const fit=()=>{const c=document.createElement("canvas").getContext("2d"),y=getComputedStyle($("store"));c.font=y.fontWeight+" "+y.fontSize+" "+y.fontFamily;$("store").style.width=Math.ceil(c.measureText($("store").selectedOptions[0].textContent).width)+32+"px"};
+// Market Basket stores sit under one heading, by town; the other stores follow.
+const MBS=["plymouth","bourne","brockton"],fillStores=(sel,first)=>{sel.replaceChildren();const opt=(v,t)=>{const o=document.createElement("option");o.value=v;o.textContent=t;return o};
+  if(first)sel.append(opt("",first));const g=document.createElement("optgroup");g.label="Market Basket";
+  for(const [v,t] of STORES)if(MBS.includes(v))g.append(opt(v,t));sel.append(g);for(const [v,t] of STORES)if(!MBS.includes(v))sel.append(opt(v,t))};
+fillStores($("store"));
+// The store menu: Market Basket as a heading with its towns smaller and indented, then the other chains at the heading's size.
+const menu=$("storemenu"),sbtn=$("storebtn");
+const closeMenu=()=>{menu.hidden=true;sbtn.setAttribute("aria-expanded","false")};
+const buildMenu=()=>{menu.replaceChildren();const item=(id,text,cls)=>{const b=document.createElement("button");b.type="button";b.className=cls;b.setAttribute("role","option");b.setAttribute("aria-selected",String(id===$("store").value));b.textContent=text;
+    b.onclick=()=>{closeMenu();sbtn.focus();if($("store").value!==id){$("store").value=id;$("store").onchange()}};return b};
+  const h=document.createElement("div");h.className="chain";h.setAttribute("role","presentation");h.textContent="Market Basket";menu.append(h);
+  for(const [v,t] of STORES)if(MBS.includes(v))menu.append(item(v,t,"town"));
+  for(const [v,t] of STORES)if(!MBS.includes(v))menu.append(item(v,t,"chain"))};
+sbtn.onclick=e=>{e.stopPropagation();if(!menu.hidden)return closeMenu();buildMenu();menu.hidden=false;sbtn.setAttribute("aria-expanded","true");menu.querySelector('[aria-selected="true"]')?.focus()};
+document.addEventListener("click",e=>{if(!menu.hidden&&!menu.contains(e.target))closeMenu()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!menu.hidden){closeMenu();sbtn.focus()}});
+const fit=()=>{$("storelbl").textContent=$("store").selectedOptions[0]?.textContent||""};
 const brand=()=>{$("chain").textContent=["shaws","stopshop","aldi","walmart"].includes(store)?"Plymouth":"Market Basket"};
 $("store").value=store;fit();brand();addEventListener("resize",fit);document.fonts?.ready.then(fit);
 // The choice lasts for the day, then the list opens at the main store again.
