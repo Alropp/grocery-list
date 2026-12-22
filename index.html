@@ -113,7 +113,7 @@ const ref=id=>db.doc("items/"+id),fref=id=>db.doc("favs/"+id);
 const key=n=>encodeURIComponent(String(n).trim().toLowerCase().replace(/[\s\/.]+/g,"-")).replace(/[^a-z0-9-]/gi,"_").slice(0,200)||"x";
 const pref=k=>db.doc("prices/"+k);
 // The first store is the main one. Its price is "cents"; the others are kept in "at" by store id.
-const STORES=[["plymouth","Plymouth"],["bourne","Bourne"],["brockton","Brockton"],["shaws","Shaw's"],["stopshop","Stop & Shop"]],MAIN=STORES[0][0],num=c=>Number.isFinite(c)?c:null;
+const STORES=[["plymouth","Plymouth"],["bourne","Bourne"],["brockton","Brockton"],["shaws","Shaw's"],["stopshop","Stop & Shop"],["aldi","Aldi"],["walmart","Walmart"]],MAIN=STORES[0][0],num=c=>Number.isFinite(c)?c:null;
 let store=MAIN;const day=()=>new Date().toDateString();
 try{const p=JSON.parse(localStorage.getItem("grocery-store"));if(p?.day===day()&&STORES.some(x=>x[0]===p.id))store=p.id}catch{}
 const at=(p,id)=>num(id===MAIN?p?.cents:p?.at?.[id]);
@@ -205,7 +205,7 @@ function suggest(){const q=plain($("add").value).split(" ").filter(Boolean),out=
 $("add").oninput=suggest;
 for(const [v,t] of STORES){const o=document.createElement("option");o.value=v;o.textContent=t;$("store").append(o)}
 const fit=()=>{const c=document.createElement("canvas").getContext("2d"),y=getComputedStyle($("store"));c.font=y.fontWeight+" "+y.fontSize+" "+y.fontFamily;$("store").style.width=Math.ceil(c.measureText($("store").selectedOptions[0].textContent).width)+32+"px"};
-const brand=()=>{$("chain").textContent=["shaws","stopshop"].includes(store)?"Plymouth":"Market Basket"};
+const brand=()=>{$("chain").textContent=["shaws","stopshop","aldi","walmart"].includes(store)?"Plymouth":"Market Basket"};
 $("store").value=store;fit();brand();addEventListener("resize",fit);document.fonts?.ready.then(fit);
 // The choice lasts for the day, then the list opens at the main store again.
 $("store").onchange=()=>{store=$("store").value;try{localStorage.setItem("grocery-store",JSON.stringify({id:store,day:day()}))}catch{}fit();brand();for(const r of rows.values())showPrice(r);tally();suggest()};
