@@ -22,7 +22,7 @@ header{background:var(--top);color:#fff;padding:calc(18px + env(safe-area-inset-
 h1{margin:0;font-size:clamp(20px,6vw,32px);font-weight:800;line-height:1.05}#store{display:block;appearance:none;-webkit-appearance:none;border:0;border-radius:6px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23ffcf4d' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 2px center/14px;color:#ffcf4d;font-weight:700;height:44px;margin-bottom:-10px;padding:0 26px 0 0;cursor:pointer}#store option{color:#16241b;background:#fff}#count{font-weight:600;flex:none;font-size:15px}
 .bar{height:8px;border-radius:4px;background:#ffffff38;margin-top:12px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:#ffcf4d;transition:width .2s}
 </style>
-<header><div class="w"><div class="t"><h1>Market Basket<select id="store" aria-label="Store"></select></h1><span id="count" aria-live="polite"></span></div><div class="bar"><i id="fill"></i></div></div></header>
+<header><div class="w"><div class="t"><h1><span id="chain">Market Basket</span><select id="store" aria-label="Store"></select></h1><span id="count" aria-live="polite"></span></div><div class="bar"><i id="fill"></i></div></div></header>
 <style>
 form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding-top:16px}
 form input,form select{height:48px;border:1px solid var(--dim);border-radius:8px;background:var(--bg);padding:0 12px;width:100%}
@@ -113,7 +113,7 @@ const ref=id=>db.doc("items/"+id),fref=id=>db.doc("favs/"+id);
 const key=n=>encodeURIComponent(String(n).trim().toLowerCase().replace(/[\s\/.]+/g,"-")).replace(/[^a-z0-9-]/gi,"_").slice(0,200)||"x";
 const pref=k=>db.doc("prices/"+k);
 // The first store is the main one. Its price is "cents"; the others are kept in "at" by store id.
-const STORES=[["plymouth","Plymouth"],["bourne","Bourne"],["brockton","Brockton"]],MAIN=STORES[0][0],num=c=>Number.isFinite(c)?c:null;
+const STORES=[["plymouth","Plymouth"],["bourne","Bourne"],["brockton","Brockton"],["shaws","Shaw's"],["stopshop","Stop & Shop"]],MAIN=STORES[0][0],num=c=>Number.isFinite(c)?c:null;
 let store=MAIN;const day=()=>new Date().toDateString();
 try{const p=JSON.parse(localStorage.getItem("grocery-store"));if(p?.day===day()&&STORES.some(x=>x[0]===p.id))store=p.id}catch{}
 const at=(p,id)=>num(id===MAIN?p?.cents:p?.at?.[id]);
@@ -205,9 +205,10 @@ function suggest(){const q=plain($("add").value).split(" ").filter(Boolean),out=
 $("add").oninput=suggest;
 for(const [v,t] of STORES){const o=document.createElement("option");o.value=v;o.textContent=t;$("store").append(o)}
 const fit=()=>{const c=document.createElement("canvas").getContext("2d"),y=getComputedStyle($("store"));c.font=y.fontWeight+" "+y.fontSize+" "+y.fontFamily;$("store").style.width=Math.ceil(c.measureText($("store").selectedOptions[0].textContent).width)+32+"px"};
-$("store").value=store;fit();addEventListener("resize",fit);document.fonts?.ready.then(fit);
+const brand=()=>{$("chain").textContent=["shaws","stopshop"].includes(store)?"Plymouth":"Market Basket"};
+$("store").value=store;fit();brand();addEventListener("resize",fit);document.fonts?.ready.then(fit);
 // The choice lasts for the day, then the list opens at the main store again.
-$("store").onchange=()=>{store=$("store").value;try{localStorage.setItem("grocery-store",JSON.stringify({id:store,day:day()}))}catch{}fit();for(const r of rows.values())showPrice(r);tally();suggest()};
+$("store").onchange=()=>{store=$("store").value;try{localStorage.setItem("grocery-store",JSON.stringify({id:store,day:day()}))}catch{}fit();brand();for(const r of rows.values())showPrice(r);tally();suggest()};
 $("f").onsubmit=e=>{e.preventDefault();const v=$("add").value.trim();if(v)addItem(v)};
 $("hide").onclick=()=>{const h=$("list").classList.toggle("hid");$("hide").setAttribute("aria-pressed",h);$("hide").textContent=h?"Show checked":"Hide checked";tally()};
 $("reset").onclick=()=>{for(const r of rows.values())if(r.d.done)save(r.id,()=>ref(r.id).update({done:false}))};
