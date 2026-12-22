@@ -37,7 +37,7 @@ form button{background:var(--btn);color:var(--btnink);border:0;border-radius:8px
 <main class="w">
 <form id="f"><input id="add" aria-label="New item" placeholder="Add an item" autocomplete="off" maxlength="120"><select id="sec" aria-label="Store section"><option value="">Pick the aisle for me</option></select><button>Add</button></form>
 <div id="sug" aria-label="Things you've bought before" hidden></div>
-<button id="week">Start new week</button><p id="tip">Tap ☆ on anything you buy every week. Start new week clears what you've checked off and puts your starred items back on the list. Tap an item's name to move it, or its price to change the price or how many.</p>
+<button id="week">Start new week</button><p id="tip"><b>Missing a price?</b> Scan your receipt in the Claude version, tap Copy list for the app there, then tap Load a list here. Or tap any price to type it. Tap ☆ on anything you buy every week. Start new week clears what you've checked off and puts your starred items back on the list. Tap an item's name to move it, or its price to change the price or how many.</p>
 <div class="tools"><button id="hide" aria-pressed="false">Hide checked</button><button id="reset">Uncheck all</button><button id="copy">Copy a backup</button><button id="load">Load a list</button><button id="undo" hidden></button></div>
 <p id="msg" role="status">Loading your list…</p>
 <style>
@@ -119,7 +119,8 @@ try{const p=JSON.parse(localStorage.getItem("grocery-store"));if(p?.day===day()&
 const at=(p,id)=>num(id===MAIN?p?.cents:p?.at?.[id]);
 // own: paid at this store. price: that, or the best known price from another store as an estimate.
 const own=d=>at(prices.get(key(d.name)),store);
-const price=d=>{const p=prices.get(key(d.name));for(const id of [store,...STORES.map(x=>x[0])]){const c=at(p,id);if(c!==null)return c}return null};
+// guess: estimates for a store (from a weekly ad) until a typed price or a list copied from Claude gives the real one.
+const price=d=>{const p=prices.get(key(d.name));const own=at(p,store);if(own!==null)return own;const g=num(p?.guess?.[store]);if(g!==null)return g;for(const id of STORES.map(x=>x[0])){const c=at(p,id);if(c!==null)return c}return null};
 const est=d=>own(d)===null&&price(d)!==null;
 const qty=d=>Number.isInteger(d.qty)&&d.qty>0?d.qty:1;
 const money=c=>(c/100).toLocaleString("en-US",{style:"currency",currency:"USD"});
@@ -127,7 +128,7 @@ const money=c=>(c/100).toLocaleString("en-US",{style:"currency",currency:"USD"})
 const tax=d=>{const t=prices.get(key(d.name))?.tax;if(t===true)return 6.25;if(t===false)return 0;if(Number.isFinite(t))return t;
   if(/rotisserie|hot bar/i.test(d.name))return 7;
   return["Paper goods","Health & beauty"].includes(sec(d))&&!/tampon|\bpads\b|liners/i.test(d.name)?6.25:0};
-const setPrice=(d,cents,t=tax(d))=>{const k=key(d.name);return save("p"+k,()=>{const p=prices.get(k),n={name:d.name,cents:num(p?.cents),tax:t,sec:sec(d),at:{...p?.at}};
+const setPrice=(d,cents,t=tax(d))=>{const k=key(d.name);return save("p"+k,()=>{const p=prices.get(k),n={name:d.name,cents:num(p?.cents),tax:t,sec:sec(d),at:{...p?.at},...(p?.guess?{guess:p.guess}:{})};
   if(cents!==undefined){if(store===MAIN)n.cents=cents;else if(cents===null)delete n.at[store];else n.at[store]=cents}
   return pref(k).set(n)})};
 // Keeps an item's section (and name, if it never had a price) so it can be suggested after it leaves the list.
